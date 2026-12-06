@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Recreates the tmux sessions for every project and worktree, for a fresh
+# terminal after the tmux server has gone away.
+#
+# Usage: tmux-restore [-c] [-n]
+#   -c  also start claude in each new session's center pane
+#   -n  dry run: print what would be created, change nothing
+#
+# Idempotent: a session that already exists is left untouched, so it is safe
+# to re-run after adding worktrees. New sessions get the usual layout:
+# spare shell (25%) | claude (45%) | vim (30%). Outside tmux, finishes by
+# attaching to the dotfiles session.
+set -euo pipefail
+
+CODE="$HOME/code"
+START_CLAUDE=0
+DRY_RUN=0
+
+while getopts "cn" opt; do
+  case "$opt" in
+    c) START_CLAUDE=1 ;;
+    n) DRY_RUN=1 ;;
+    *) echo "usage: tmux-restore [-c] [-n]" >&2; exit 2 ;;
+  esac
+done
+
+created=0
+existing=0
+
+# open_session <name> <dir>
+open_session() {
+  local name dir shell_pane claude_pane vim_pane
+  # tmux itself rewrites "." and ":" in session names; do it up front so the
+  # existence check looks for the name the session will really have.
+  name=$(printf '%s' "$1" | tr '.:' '__')
+  dir="$2"
+
+  if [ ! -d "$dir" ]; then
+    echo "skip     $name (no such directory: $dir)"
+    return
+  fi
+
+  # "=" forces an exact match; a bare name also matches by prefix, so
+  # "catberry" would be satisfied by "catberry-4888-...".
+  if tmux has-session -t "=$name" 2>/dev/null; then
+    existing=$((existing + 1))
+    return
+  fi
+
+  created=$((created + 1))
+  echo "create   $name"
+  [ "$DRY_RUN" -eq 1 ] && return
+
+  shell_pane=$(tmux new-session -d -s "$name" -c "$dir" -x 300 -y 80 -P -F '#{pane_id}')
+  claude_pane=$(tmux split-window -h -t "$shell_pane" -l 75% -c "$dir" -P -F '#{pane_id}')
+  vim_pane=$(tmux split-window -h -t "$claude_pane" -l 40% -c "$dir" -P -F '#{pane_id}')
+  tmux send-keys -t "$vim_pane" "vim ." C-m
+  [ "$START_CLAUDE" -eq 1 ] && tmux send-keys -t "$claude_pane" "claude" C-m
+  tmux select-pane -t "$shell_pane"
+}
+
+# open_worktrees <container> <main-session-name> <worktree-prefix>
+# One session per worktree of a .bare container: main gets <main-session-name>,
+# every other worktree gets <worktree-prefix><dirname>.
+open_worktrees() {
+  local container="$1" main_name="$2" prefix="$3" dir base
+
+  if [ ! -d "$container/.bare" ]; then
+    echo "skip     $main_name (no .bare in $container)"
+    return
+  fi
+
+  while read -r dir; do
+    base=$(basename "$dir")
+    case "$base" in
+      .bare) ;;
+      main) open_session "$main_name" "$dir" ;;
+      *) open_session "$prefix$base" "$dir" ;;
+    esac
+  done < <(git --git-dir="$container/.bare" worktree list --porcelain | sed -n 's/^worktree //p')
+}
+
+open_session dotfiles "$CODE/personal/dotfiles"
+
+open_worktrees "$CODE/guided-rails/catberry" catberry catberry-
+open_worktrees "$CODE/clients/teamwork" teamwork teamwork-
+# Forge worktree directories already carry the forge_ prefix.
+open_worktrees "$CODE/clients/forge-app" forge ""
+
+open_session teamwork-sidecar "$CODE/clients/teamwork-sidecar"
+open_session forge-sidecar "$CODE/clients/forge-sidecar"
+open_session forge-infra "$CODE/clients/forge-infra"
+
+if [ "$DRY_RUN" -eq 1 ]; then
+  echo "dry run: $created to create, $existing already running"
+  exit 0
+fi
+
+echo "$created created, $existing already running"
+
+if [ -z "${TMUX:-}" ] && [ -t 1 ]; then
+  exec tmux attach-session -t "=dotfiles"
+fi
