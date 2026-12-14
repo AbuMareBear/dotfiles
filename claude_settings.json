@@ -5,7 +5,6 @@
     "pr": ""
   },
   "permissions": {
-    "defaultMode": "auto",
     "allow": [
       "Bash(find:*)",
       "Bash(grep:*)",
@@ -135,6 +134,7 @@
       "Bash(git switch --force:*)",
       "Bash(git switch --discard-changes:*)"
     ],
+    "defaultMode": "auto",
     "additionalDirectories": [
       "/tmp",
       "/private/tmp"
@@ -216,6 +216,7 @@
     "typescript-lsp@claude-plugins-official": true,
     "vercel@claude-plugins-official": true
   },
+  "feedbackDrafts": "off",
   "effortLevel": "high",
   "awaySummaryEnabled": false,
   "editorMode": "vim",
@@ -223,6 +224,5 @@
   "autoContinueAtUsageLimit": false,
   "fileCheckpointingEnabled": false,
   "remoteControlAtStartup": false,
-  "agentPushNotifEnabled": true,
-  "feedbackDrafts": "off"
+  "agentPushNotifEnabled": true
 }
