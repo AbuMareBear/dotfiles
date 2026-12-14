@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Marks every tmux session whose name starts with the given prefix as
+# active, so the whole project shows up in the filtered chooser (prefix s).
+# Wired to prefix T / F / C in tmux.conf.
+
+prefix="$1"
+[ -z "$prefix" ] && exit 0
+
+count=0
+while IFS= read -r session; do
+  "$(dirname "$0")/tmux-mark-active" "$session"
+  count=$((count + 1))
+done < <(tmux list-sessions -F '#{session_name}' -f "#{m:${prefix}*,#{session_name}}")
+
+tmux display-message "Marked $count $prefix session(s) active"
