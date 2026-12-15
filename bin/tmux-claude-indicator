@@ -45,8 +45,9 @@ active_decay_seconds=$((5 * 3600))
       if ($6 != "" && now - $6 > decay) expired[session] = 1
     }
 
-    # Claude Code detection (version number as command name)
-    if (cmd ~ /^[0-9]+\.[0-9]+\.[0-9]+$/) {
+    # Claude Code detection: the command name is the version number up to
+    # 2.1.346, and "claude" from 2.1.347 on
+    if (cmd ~ /^([0-9]+\.[0-9]+\.[0-9]+|claude)$/) {
       if (!(session in claude)) {
         status_file = "/tmp/claude-tmux-" substr(pane_id, 2)
         if (status_file in mtime) {
